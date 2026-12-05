@@ -1,5 +1,12 @@
 # TailShark
 
+📖 **Tutorial lengkap / Full tutorial:**
+[Bahasa Indonesia](docs/tutorial/id.md) · [English](docs/tutorial/en.md) · [Español](docs/tutorial/es.md) · [中文](docs/tutorial/zh.md) · [日本語](docs/tutorial/ja.md)
+
+> **English:** TailShark turns a small Debian box (LXC/VM) into per-country HTTP/SOCKS5 proxies and a
+> Tailscale exit node whose country you switch from a web dashboard, using one Surfshark WireGuard key.
+> See the [English tutorial](docs/tutorial/en.md).
+
 **Tailscale + Surfshark VPN**: satu mesin kecil (LXC/VM Debian) yang menyediakan:
 
 - **Proxy per negara**: setiap port adalah satu negara Surfshark, melayani **HTTP/HTTPS proxy dan SOCKS5** sekaligus.
