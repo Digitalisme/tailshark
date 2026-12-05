@@ -1,0 +1,9 @@
+# never commit secrets or generated files
+wg.conf
+*.conf.local
+clash-secret
+auth
+servers.json
+meta.json
+config.json
+__pycache__/

@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""TailShark CLI: multi-country Surfshark WireGuard proxies + Tailscale exit node.
+
+Commands:
+  tailshark apply            build the engine config from /etc/tailshark and restart services
+  tailshark update-servers   download the latest Surfshark server list
+  tailshark test             test every country port (HTTP proxy + SOCKS5)
+  tailshark exit [TAG]       show or set the exit node country (e.g. wg-jp, direct-isp)
+  tailshark status           show service, Tailscale and exit node status
+  tailshark passwd           generate a new dashboard password and print it
+  tailshark servers [CC]     list Surfshark servers (optionally filtered by country code)
+"""
+import configparser, json, os, re, secrets, subprocess, sys, urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+ETC = os.environ.get("TAILSHARK_ETC", "/etc/tailshark")
+ENGINE_CONFIG = "/etc/sing-box/config.json"
+SERVERS_URL = "https://api.surfshark.com/v4/server/clusters/generic"
+SELECTOR = "exit"
+
+
+def path(name):
+    return os.path.join(ETC, name)
+
+
+def settings():
+    cp = configparser.ConfigParser()
+    cp.read_dict({"tailshark": {
+        "allowed_cidrs": "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16",
+        "dashboard_port": "8080", "exit_test_port": "1199", "exit_default": "",
+        "clash_api": "127.0.0.1:9090", "wg_mtu": "1420", "wg_port_base": "50000"}})
+    cp.read(path("tailshark.conf"))
+    s = cp["tailshark"]
+    return {"allowed": [c.strip() for c in s["allowed_cidrs"].split(",") if c.strip()]
+                       + ["100.64.0.0/10", "fd7a:115c:a1e0::/48", "127.0.0.0/8"],
+            "dashboard_port": s.getint("dashboard_port"), "exit_test_port": s.getint("exit_test_port"),
+            "exit_default": s["exit_default"].strip(), "clash_api": s["clash_api"], "wg_mtu": s.getint("wg_mtu"),
+            "wg_port_base": s.getint("wg_port_base")}
+
+
+def secret_file(name, gen):
+    p = path(name)
+    if not os.path.exists(p):
+        with open(os.open(p, os.O_WRONLY | os.O_CREAT, 0o600), "w") as f:
+            f.write(gen())
+    return open(p).read().strip()
+
+
+def read_wg():
+    conf = open(path("wg.conf")).read()
+    key = re.search(r"^\s*PrivateKey\s*=\s*(\S+)", conf, re.M | re.I).group(1)
+    addr = re.search(r"^\s*Address\s*=\s*([\d.]+)", conf, re.M | re.I).group(1) + "/32"
+    return key, addr
+
+
+def read_countries():
+    """countries.conf lines: <port> <tag> <surfshark-server-hostname>"""
+    rows = []
+    for line in open(path("countries.conf")):
+        f = line.split("#")[0].split()
+        if f:
+            rows.append((int(f[0]), f[1], f[2]))
+    return rows
+
+
+def servers():
+    return {s["connectionName"]: s for s in json.load(open(path("servers.json")))}
+
+
+def build():
+    st, (key, addr), srv = settings(), read_wg(), servers()
+    secret = secret_file("clash-secret", lambda: secrets.token_hex(16))
+    inbounds, endpoints, rules, meta = [], [], [], []
+    for port, tag, host in read_countries():
+        if host not in srv:
+            sys.exit("unknown Surfshark server: %s (run: tailshark servers)" % host)
+        s = srv[host]
+        inbounds.append({"type": "mixed", "tag": "in-" + tag, "listen": "::", "listen_port": port})
+        # fixed local UDP port per country: after a restart Surfshark sees the same
+        # endpoint instead of a new session (it seems to cap sessions per key)
+        endpoints.append({"type": "wireguard", "tag": "wg-" + tag, "system": False, "mtu": st["wg_mtu"],
+                          "address": [addr], "private_key": key, "listen_port": st["wg_port_base"] + port,
+                          "peers": [{"address": host, "port": 51820, "public_key": s["pubKey"],
+                                     "allowed_ips": ["0.0.0.0/0", "::/0"], "persistent_keepalive_interval": 25}]})
+        rules.append({"inbound": ["in-" + tag], "outbound": "wg-" + tag})
+        meta.append({"port": port, "tag": "wg-" + tag, "cc": s["countryCode"], "country": s["country"],
+                     "city": s["location"], "server": host})
+    wg_tags = [e["tag"] for e in endpoints]
+    default = st["exit_default"] if st["exit_default"] in wg_tags + ["direct-isp"] else wg_tags[0]
+    # Exit node: tailscale0 -> ip rule -> TUN 'tsktun' -> selector 'exit'
+    inbounds.append({"type": "tun", "tag": "in-tun", "interface_name": "tsktun",
+                     "address": ["172.19.0.1/30"], "mtu": 1400, "auto_route": False, "stack": "gvisor"})
+    inbounds.append({"type": "mixed", "tag": "in-exit-test", "listen": "127.0.0.1",
+                     "listen_port": st["exit_test_port"]})
+    cfg = {
+        "log": {"level": "warn", "timestamp": True},
+        "dns": {"servers": [{"type": "local", "tag": "dns-local"},
+                            {"type": "tls", "tag": "dns-cf", "server": "1.1.1.1"}], "strategy": "ipv4_only"},
+        "inbounds": inbounds,
+        "endpoints": endpoints,
+        "outbounds": [{"type": "selector", "tag": SELECTOR, "outbounds": wg_tags + ["direct-isp"], "default": default},
+                      {"type": "direct", "tag": "direct-isp"},
+                      {"type": "block", "tag": "block"}],
+        "route": {
+            "default_domain_resolver": "dns-local",
+            "rules": [{"inbound": ["in-tun", "in-exit-test"], "action": "resolve", "strategy": "ipv4_only"},
+                      {"inbound": ["in-tun", "in-exit-test"], "outbound": SELECTOR},
+                      {"source_ip_cidr": st["allowed"], "invert": True, "action": "reject"},
+                      {"action": "resolve", "strategy": "ipv4_only"}] + rules,
+            "final": "block"},
+        "experimental": {"cache_file": {"enabled": True, "path": "/var/lib/sing-box/cache.db"},
+                         "clash_api": {"external_controller": st["clash_api"], "secret": secret}},
+    }
+    return cfg, meta
+
+
+def write_secure(p, data, mode=0o600):
+    tmp = p + ".tmp"
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode), "w") as f:
+        f.write(data)
+    os.chmod(tmp, mode)
+    os.replace(tmp, p)
+
+
+def run(*cmd, check=True):
+    return subprocess.run(cmd, check=check)
+
+
+def cmd_apply(_):
+    cfg, meta = build()
+    os.makedirs(os.path.dirname(ENGINE_CONFIG), exist_ok=True)
+    os.makedirs("/var/lib/sing-box", exist_ok=True)
+    write_secure(ENGINE_CONFIG + ".new", json.dumps(cfg, indent=2))
+    run("sing-box", "check", "-c", ENGINE_CONFIG + ".new")
+    os.replace(ENGINE_CONFIG + ".new", ENGINE_CONFIG)
+    write_secure(path("meta.json"), json.dumps(meta, indent=1), 0o644)
+    run("systemctl", "restart", "sing-box", "tailshark-dash")
+    print("applied: %d countries" % len(meta))
+
+
+def cmd_update_servers(_):
+    with urllib.request.urlopen(SERVERS_URL, timeout=30) as r:
+        data = r.read()
+    n = len(json.loads(data))
+    write_secure(path("servers.json"), data.decode(), 0o644)
+    print("saved %d Surfshark servers to %s" % (n, path("servers.json")))
+
+
+def cmd_servers(args):
+    cc = args[0].upper() if args else None
+    for s in sorted(servers().values(), key=lambda s: (s["countryCode"], s["location"])):
+        if not cc or s["countryCode"] == cc:
+            print("%-3s %-32s %-22s load %s" % (s["countryCode"], s["connectionName"], s["location"], s.get("load")))
+
+
+def ip_via(port):
+    proxy = "http://127.0.0.1:%d" % port
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
+    try:
+        with opener.open("https://ipinfo.io/json", timeout=20) as r:
+            d = json.load(r)
+        return "%s %s %s" % (d.get("ip"), d.get("country"), d.get("city"))
+    except urllib.error.HTTPError:
+        # ipinfo rate-limits shared VPN IPs (HTTP 429); the tunnel itself works, so fall back to IP only
+        try:
+            with opener.open("https://api.ipify.org", timeout=20) as r:
+                return r.read().decode().strip() + " (location n/a)"
+        except Exception as e:
+            return "FAILED (%s)" % type(e).__name__
+    except Exception as e:
+        return "FAILED (%s)" % type(e).__name__
+
+
+def cmd_test(_):
+    rows = read_countries()
+    with ThreadPoolExecutor(8) as ex:
+        res = list(ex.map(lambda r: ip_via(r[0]), rows))
+    for (port, tag, host), r in zip(rows, res):
+        print("%-6d %-5s %-32s %s" % (port, tag, host, r))
+    print("exit   %-5s %-32s %s" % ("", "(exit node path)", ip_via(settings()["exit_test_port"])))
+
+
+def clash(method, p, body=None):
+    st = settings()
+    req = urllib.request.Request("http://%s%s" % (st["clash_api"], p), method=method,
+                                 data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"Authorization": "Bearer " + open(path("clash-secret")).read().strip(),
+                                          "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        raw = r.read()
+        return json.loads(raw) if raw else {}
+
+
+def cmd_exit(args):
+    sel = clash("GET", "/proxies/" + SELECTOR)
+    if not args:
+        print("current:", sel["now"])
+        print("options:", " ".join(sel["all"]))
+        return
+    if args[0] not in sel["all"]:
+        sys.exit("invalid option; choose one of: " + " ".join(sel["all"]))
+    clash("PUT", "/proxies/" + SELECTOR, {"name": args[0]})
+    print("exit node ->", args[0])
+
+
+def cmd_status(_):
+    for svc in ("sing-box", "tailshark-dash", "tailscaled"):
+        r = subprocess.run(["systemctl", "is-active", svc], capture_output=True, text=True)
+        print("%-15s %s" % (svc, r.stdout.strip()))
+    try:
+        s = json.loads(subprocess.run(["tailscale", "status", "--json"], capture_output=True, text=True).stdout)["Self"]
+        print("tailscale       %s %s exit-node=%s" % (s.get("HostName"), (s.get("TailscaleIPs") or ["-"])[0],
+                                                       s.get("ExitNodeOption")))
+    except Exception:
+        print("tailscale       not logged in (run: tailscale up)")
+    try:
+        print("exit            %s" % clash("GET", "/proxies/" + SELECTOR)["now"])
+    except Exception:
+        print("exit            engine not reachable")
+
+
+def cmd_passwd(_):
+    pw = secrets.token_urlsafe(9)
+    write_secure(path("auth"), "admin:" + pw)
+    run("systemctl", "restart", "tailshark-dash", check=False)
+    print("dashboard login: admin / " + pw)
+
+
+COMMANDS = {"apply": cmd_apply, "update-servers": cmd_update_servers, "servers": cmd_servers,
+            "test": cmd_test, "exit": cmd_exit, "status": cmd_status, "passwd": cmd_passwd}
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2 or sys.argv[1] not in COMMANDS:
+        print(__doc__.strip())
+        sys.exit(0 if len(sys.argv) < 2 else 2)
+    COMMANDS[sys.argv[1]](sys.argv[2:])

@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TailShark</title>
+<style>
+:root{
+  --bg:#f6f7f9; --card:#ffffff; --text:#1b1f24; --muted:#5d6672; --line:#e3e6ea;
+  --accent:#1f6feb; --accent-soft:#e8f0fe; --ok:#1a7f37; --ok-soft:#e6f4ea; --warn:#9a6700; --bad:#cf222e;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#0f1216; --card:#171b21; --text:#e6e9ed; --muted:#9aa4b0; --line:#2a3038;
+  --accent:#4c8dff; --accent-soft:#1a2740; --ok:#3fb950; --ok-soft:#14291b; --warn:#d29922; --bad:#f85149;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:20px 16px 48px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between;margin-bottom:20px}
+h1{font-size:20px;margin:0}
+h2{font-size:16px;margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font-size:13px;padding:3px 10px;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--muted)}
+.chip.ok{color:var(--ok);background:var(--ok-soft);border-color:transparent}
+.chip.bad{color:var(--bad)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:18px}
+.card-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.muted{color:var(--muted)}
+.now{display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:14px;border-radius:10px;background:var(--accent-soft);margin-bottom:16px}
+.now .big{font-size:22px;font-weight:600}
+.flag{font-size:22px;line-height:1}
+.cc{font:600 11px var(--mono);padding:2px 6px;border-radius:5px;border:1px solid var(--line);color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.tile{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:4px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);min-height:76px}
+.tile:hover{border-color:var(--accent)}
+.tile:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tile.active{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--accent-soft)}
+.tile[aria-busy=true]{opacity:.6;cursor:progress}
+.tile .row{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.tile .name{font-weight:600}
+.lat{font:12px var(--mono);color:var(--muted)}
+.lat.good{color:var(--ok)} .lat.mid{color:var(--warn)} .lat.bad{color:var(--bad)}
+button.btn{font:inherit;font-size:14px;padding:7px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer}
+button.btn:hover{border-color:var(--accent)}
+button.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.btn:disabled{opacity:.6;cursor:progress}
+.table-wrap{overflow-x:auto;margin:0 -4px}
+table{width:100%;border-collapse:collapse;min-width:640px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:600}
+td code{font:13px var(--mono)}
+.copy{all:unset;cursor:pointer;font:13px var(--mono);padding:3px 6px;border-radius:6px;border:1px dashed transparent}
+.copy:hover{border-color:var(--line)}
+.copy:focus-visible{outline:2px solid var(--accent)}
+.copy.done{color:var(--ok)}
+.res{font:13px var(--mono)}
+.res.err{color:var(--bad)}
+.howto{margin:0;padding-left:20px} .howto li{margin:4px 0}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.show{opacity:1}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Tail<span style="color:var(--accent)">Shark</span></h1>
+    <div class="chips" id="chips"><span class="chip">Memuat…</span></div>
+  </header>
+
+  <section class="card" aria-labelledby="exit-h">
+    <div class="card-head">
+      <h2 id="exit-h">Exit node Tailscale</h2>
+      <button class="btn" id="btn-lat">Tes latensi</button>
+    </div>
+    <div class="now" id="now">
+      <span class="flag" id="now-flag"></span>
+      <div>
+        <div class="big" id="now-name">—</div>
+        <div class="muted" id="now-ip">Mengecek IP keluar…</div>
+      </div>
+    </div>
+    <div class="grid" id="exit-grid" role="radiogroup" aria-label="Negara exit node"></div>
+  </section>
+
+  <section class="card" aria-labelledby="px-h">
+    <div class="card-head">
+      <div>
+        <h2 id="px-h">Daftar proxy</h2>
+        <div class="muted">Tiap port melayani HTTP/HTTPS proxy dan SOCKS5. Klik alamat untuk menyalin.</div>
+      </div>
+      <button class="btn" id="btn-testall">Tes semua</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Negara</th><th>Port</th><th>LAN</th><th>Tailscale</th><th>IP keluar</th><th></th></tr></thead>
+        <tbody id="px-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="how-h">
+    <h2 id="how-h" style="margin-bottom:8px">Cara pakai exit node</h2>
+    <ol class="howto">
+      <li>Di perangkat yang tersambung Tailscale, pilih <b>Exit node</b> → nama mesin TailShark ini (Windows/Mac: ikon Tailscale di tray; Android/iOS: menu Exit Node).</li>
+      <li>Pilih negara di atas. Semua perangkat yang memakai exit node ini ikut pindah negara.</li>
+      <li>"ISP rumah" berarti keluar lewat internet rumah tanpa VPN.</li>
+    </ol>
+  </section>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+const $ = s => document.querySelector(s);
+let S = null, delays = {};
+const flag = cc => cc && cc.length === 2 ? String.fromCodePoint(...[...cc.toUpperCase()].map(c => 0x1F1A5 + c.charCodeAt(0))) : "🏠";
+const metaByTag = t => (S.proxies.find(p => p.tag === t) || null);
+const label = t => { const m = metaByTag(t); return m ? `${m.country} — ${m.city}` : (t === "direct-isp" ? "ISP rumah (tanpa VPN)" : t); };
+function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toast.h); toast.h=setTimeout(()=>t.classList.remove("show"),2200); }
+async function api(path, opts){ const r = await fetch(path, opts); const j = await r.json(); if(!r.ok) throw new Error(j.error||r.status); return j; }
+const latClass = ms => ms == null ? "bad" : ms < 250 ? "good" : ms < 600 ? "mid" : "bad";
+
+function renderChips(){
+  const ts = S.tailscale, c = [];
+  c.push(`<span class="chip ${ts.online?'ok':'bad'}">Tailscale ${ts.online?'online':'offline'}</span>`);
+  c.push(`<span class="chip ${ts.exit_node?'ok':'bad'}">Exit node ${ts.exit_node?'aktif':'belum disetujui'}</span>`);
+  if (S.lan_ip) c.push(`<span class="chip">LAN ${S.lan_ip}</span>`);
+  if (ts.ip) c.push(`<span class="chip">TS ${ts.ip}</span>`);
+  $("#chips").innerHTML = c.join("");
+}
+function renderExit(){
+  const now = S.exit.now, m = metaByTag(now);
+  $("#now-flag").textContent = m ? flag(m.cc) : "🏠";
+  $("#now-name").textContent = label(now);
+  $("#exit-grid").innerHTML = S.exit.options.map(t => {
+    const m = metaByTag(t), d = delays[t];
+    return `<button class="tile ${t===now?'active':''}" role="radio" aria-checked="${t===now}" data-tag="${t}">
+      <span class="row"><span class="flag">${m?flag(m.cc):"🏠"}</span>${m?`<span class="cc">${m.cc}</span>`:""}</span>
+      <span class="name">${m?m.country:"ISP rumah"}</span>
+      <span class="row"><span class="muted">${m?m.city:"tanpa VPN"}</span>${t in delays?`<span class="lat ${latClass(d)}">${d==null?'gagal':d+' ms'}</span>`:""}</span>
+    </button>`; }).join("");
+}
+function renderProxies(){
+  const lan = S.lan_ip, ts = S.tailscale.ip;
+  $("#px-body").innerHTML = S.proxies.map(p => `<tr>
+    <td><span class="flag">${flag(p.cc)}</span> <b>${p.country}</b> <span class="muted">${p.city}</span></td>
+    <td><code>${p.port}</code></td>
+    <td>${lan?`<button class="copy" data-copy="${lan}:${p.port}">${lan}:${p.port}</button>`:"—"}</td>
+    <td>${ts?`<button class="copy" data-copy="${ts}:${p.port}">${ts}:${p.port}</button>`:"—"}</td>
+    <td><span class="res" id="res-${p.port}">—</span></td>
+    <td><button class="btn" data-test="${p.port}">Tes</button></td></tr>`).join("");
+}
+async function exitIp(fresh){
+  $("#now-ip").textContent = "Mengecek IP keluar…";
+  try { const r = await api("/api/exit-ip" + (fresh?"?fresh=1":""));
+    $("#now-ip").textContent = r.ok ? `IP keluar ${r.ip} · ${r.city}, ${r.cc}` : `Gagal cek IP (${r.error})`;
+  } catch(e){ $("#now-ip").textContent = "Gagal cek IP"; }
+}
+async function testPort(port, btn){
+  const el = $("#res-"+port); el.className="res"; el.textContent="mengecek…"; if(btn) btn.disabled=true;
+  try { const r = await api(`/api/proxy-ip?port=${port}&fresh=1`);
+    if (r.ok) el.textContent = `${r.ip} · ${r.cc} · ${r.ms} ms`; else { el.textContent = "gagal"; el.classList.add("err"); }
+  } catch(e){ el.textContent="gagal"; el.classList.add("err"); }
+  if(btn) btn.disabled=false;
+}
+$("#exit-grid").addEventListener("click", async e => {
+  const b = e.target.closest(".tile"); if(!b || b.classList.contains("active")) return;
+  b.setAttribute("aria-busy","true");
+  try { await api("/api/exit", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({name:b.dataset.tag})});
+    S.exit.now = b.dataset.tag; renderExit(); toast("Exit node → " + label(b.dataset.tag)); exitIp(true);
+  } catch(err){ toast("Gagal ganti: " + err.message); b.removeAttribute("aria-busy"); }
+});
+$("#px-body").addEventListener("click", e => {
+  const c = e.target.closest("[data-copy]");
+  if (c){ navigator.clipboard?.writeText(c.dataset.copy).then(()=>{ c.classList.add("done"); toast("Disalin: "+c.dataset.copy); setTimeout(()=>c.classList.remove("done"),1500); }, ()=>toast(c.dataset.copy)); return; }
+  const t = e.target.closest("[data-test]"); if (t) testPort(+t.dataset.test, t);
+});
+$("#btn-testall").addEventListener("click", async e => {
+  e.target.disabled = true;
+  const ports = S.proxies.map(p => p.port);
+  for (let i = 0; i < ports.length; i += 4) await Promise.all(ports.slice(i, i+4).map(p => testPort(p)));
+  e.target.disabled = false;
+});
+$("#btn-lat").addEventListener("click", async e => {
+  e.target.disabled = true; e.target.textContent = "Mengetes…";
+  try { delays = await api("/api/delays"); renderExit(); } catch(err){ toast("Tes latensi gagal"); }
+  e.target.disabled = false; e.target.textContent = "Tes latensi";
+});
+(async () => {
+  try { S = await api("/api/state"); } catch(e){ $("#chips").innerHTML = `<span class="chip bad">Gagal memuat: ${e.message}</span>`; return; }
+  renderChips(); renderExit(); renderProxies(); exitIp(false);
+})();
+</script>
+</body>
+</html>
