@@ -32,7 +32,7 @@ Engine yang dipakai adalah [sing-box](https://sing-box.sagernet.org/) (diinstal 
 ### Di Proxmox (membuat LXC baru sekaligus)
 
 ```bash
-git clone <url-repo> tailshark && cd tailshark
+git clone https://github.com/Digitalisme/tailshark.git && cd tailshark
 proxmox/create-lxc.sh 303 tailshark /root/surfshark.conf local
 ```
 
@@ -41,7 +41,7 @@ Skrip ini membuat LXC unprivileged (1 core, 512 MB, disk 4 GB) dengan `/dev/net/
 ### Di Debian yang sudah ada
 
 ```bash
-git clone <url-repo> tailshark && cd tailshark
+git clone https://github.com/Digitalisme/tailshark.git && cd tailshark
 sudo ./install.sh /path/ke/surfshark.conf
 ```
 
