@@ -57,6 +57,12 @@ td code{font:13px var(--mono)}
 .res{font:13px var(--mono)}
 .res.err{color:var(--bad)}
 .howto{margin:0;padding-left:20px} .howto li{margin:4px 0}
+.pw-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:end}
+.pw-form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.pw-form input{font:inherit;font-size:15px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);min-width:0}
+.pw-form input:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+.pw-msg{margin-top:10px;font-size:14px;min-height:1.5em}
+.pw-msg.err{color:var(--bad)} .pw-msg.ok{color:var(--ok)}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
 #toast.show{opacity:1}
 </style>
@@ -106,6 +112,19 @@ td code{font:13px var(--mono)}
       <li>Pilih negara di atas. Semua perangkat yang memakai exit node ini ikut pindah negara.</li>
       <li>"ISP rumah" berarti keluar lewat internet rumah tanpa VPN.</li>
     </ol>
+  </section>
+
+  <section class="card" aria-labelledby="pw-h">
+    <h2 id="pw-h" style="margin-bottom:4px">Ganti password dashboard</h2>
+    <div class="muted" style="margin-bottom:14px">User tetap <code>admin</code>. Setelah diganti, browser akan meminta login ulang dengan password baru.</div>
+    <form class="pw-form" id="pw-form" autocomplete="off">
+      <input type="text" name="username" value="admin" autocomplete="username" hidden>
+      <label>Password lama<input type="password" id="pw-cur" autocomplete="current-password" required></label>
+      <label>Password baru (min. 8 karakter)<input type="password" id="pw-new" autocomplete="new-password" minlength="8" required></label>
+      <label>Ulangi password baru<input type="password" id="pw-new2" autocomplete="new-password" minlength="8" required></label>
+      <button class="btn" type="submit" id="pw-btn">Ganti password</button>
+    </form>
+    <div class="pw-msg" id="pw-msg" role="status" aria-live="polite"></div>
   </section>
 </main>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -184,6 +203,19 @@ $("#btn-lat").addEventListener("click", async e => {
   e.target.disabled = true; e.target.textContent = "Mengetes…";
   try { delays = await api("/api/delays"); renderExit(); } catch(err){ toast("Tes latensi gagal"); }
   e.target.disabled = false; e.target.textContent = "Tes latensi";
+});
+$("#pw-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const msg = $("#pw-msg"), btn = $("#pw-btn"), cur = $("#pw-cur").value, nw = $("#pw-new").value;
+  const say = (t, cls) => { msg.textContent = t; msg.className = "pw-msg " + cls; };
+  if (nw !== $("#pw-new2").value) return say("Password baru dan ulangannya tidak sama.", "err");
+  btn.disabled = true;
+  try {
+    await api("/api/password", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({current:cur, new:nw})});
+    e.target.reset();
+    say("Password berhasil diganti. Halaman akan dimuat ulang, lalu login dengan password baru.", "ok");
+    setTimeout(() => location.reload(), 2500);
+  } catch(err) { say(err.message, "err"); btn.disabled = false; }
 });
 (async () => {
   try { S = await api("/api/state"); } catch(e){ $("#chips").innerHTML = `<span class="chip bad">Gagal memuat: ${e.message}</span>`; return; }

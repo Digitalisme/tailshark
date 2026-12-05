@@ -257,7 +257,7 @@ tailshark update-servers && tailshark apply
 | `tailshark apply` | terapkan perubahan konfigurasi (restart service) |
 | `tailshark servers [CC]` | daftar server Surfshark |
 | `tailshark update-servers` | unduh daftar server terbaru |
-| `tailshark passwd` | buat password dashboard baru |
+| `tailshark passwd [--set]` | password dashboard acak baru (`--set`: ketik sendiri). Bisa juga diganti di dashboard, kartu *Ganti password dashboard*. |
 | `/opt/tailshark/scripts/test-exit.sh` | simulasi klien exit node (TCP, UDP, ICMP) |
 
 Pengaturan lain ada di `/etc/tailshark/tailshark.conf`: jaringan yang diizinkan, port dashboard, dan negara exit default.

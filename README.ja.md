@@ -141,7 +141,8 @@ tailshark exit [TAG]       出口の国を表示・変更（例: wg-jp、direct-
 tailshark status           サービス、Tailscale、出口ノードの状態
 tailshark servers [CC]     Surfshark サーバー一覧
 tailshark update-servers   最新のサーバー一覧をダウンロード
-tailshark passwd           ダッシュボードの新しいパスワードを作成
+tailshark passwd [--set]   ダッシュボードの新しいランダムパスワード（--set: 自分で入力。
+                           ダッシュボードからも変更できます）
 ```
 
 `/opt/tailshark/scripts/test-exit.sh` は一時的なネットワーク名前空間で出口ノードのクライアントを模擬し、その経路を端から端までテストします（TCP・UDP・ICMP）。

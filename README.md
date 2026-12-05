@@ -141,7 +141,8 @@ tailshark exit [TAG]       show or switch the exit node country (e.g. wg-jp, dir
 tailshark status           service, Tailscale and exit node status
 tailshark servers [CC]     list Surfshark servers
 tailshark update-servers   download the latest server list
-tailshark passwd           create a new dashboard password
+tailshark passwd [--set]   new random dashboard password (--set: type your own;
+                           you can also change it in the dashboard)
 ```
 
 `/opt/tailshark/scripts/test-exit.sh` simulates an exit node client in a temporary network namespace to test that path end to end (TCP, UDP, ICMP).

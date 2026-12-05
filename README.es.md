@@ -141,7 +141,8 @@ tailshark exit [TAG]       ver o cambiar el país del exit node (p. ej. wg-jp, d
 tailshark status           estado de servicios, Tailscale y exit node
 tailshark servers [CC]     lista los servidores de Surfshark
 tailshark update-servers   descarga la lista de servidores más reciente
-tailshark passwd           crea una nueva contraseña del panel
+tailshark passwd [--set]   nueva contraseña aleatoria del panel (--set: escribe la tuya;
+                           también se puede cambiar en el panel)
 ```
 
 `/opt/tailshark/scripts/test-exit.sh` simula un cliente del exit node en un namespace de red temporal para probar esa ruta de extremo a extremo (TCP, UDP, ICMP).

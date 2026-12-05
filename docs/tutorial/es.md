@@ -257,7 +257,7 @@ tailshark update-servers && tailshark apply
 | `tailshark apply` | aplicar cambios de configuración (reinicia servicios) |
 | `tailshark servers [CC]` | listar servidores de Surfshark |
 | `tailshark update-servers` | descargar la lista de servidores más reciente |
-| `tailshark passwd` | crear una nueva contraseña del panel |
+| `tailshark passwd [--set]` | nueva contraseña aleatoria (`--set`: escribe la tuya). También se cambia en el panel, tarjeta *Ganti password dashboard*. |
 | `/opt/tailshark/scripts/test-exit.sh` | simular un cliente del exit node (TCP, UDP, ICMP) |
 
 Hay más ajustes en `/etc/tailshark/tailshark.conf`: redes permitidas, puerto del panel y país de salida por defecto.

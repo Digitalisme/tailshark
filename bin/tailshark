@@ -7,7 +7,7 @@ Commands:
   tailshark test             test every country port (HTTP proxy + SOCKS5)
   tailshark exit [TAG]       show or set the exit node country (e.g. wg-jp, direct-isp)
   tailshark status           show service, Tailscale and exit node status
-  tailshark passwd           generate a new dashboard password and print it
+  tailshark passwd [--set]   generate a new dashboard password (--set: type your own)
   tailshark servers [CC]     list Surfshark servers (optionally filtered by country code)
 """
 import configparser, json, os, re, secrets, subprocess, sys, urllib.request
@@ -219,11 +219,19 @@ def cmd_status(_):
         print("exit            engine not reachable")
 
 
-def cmd_passwd(_):
-    pw = secrets.token_urlsafe(9)
+def cmd_passwd(args):
+    if args and args[0] == "--set":
+        import getpass
+        pw = getpass.getpass("New dashboard password: ")
+        if pw != getpass.getpass("Repeat: "):
+            sys.exit("passwords do not match")
+        if len(pw) < 8 or any(c in pw for c in ":\r\n"):
+            sys.exit("password must be at least 8 characters and must not contain ':'")
+    else:
+        pw = secrets.token_urlsafe(9)
     write_secure(path("auth"), "admin:" + pw)
     run("systemctl", "restart", "tailshark-dash", check=False)
-    print("dashboard login: admin / " + pw)
+    print("dashboard login: admin / " + ("(the password you typed)" if args else pw))
 
 
 COMMANDS = {"apply": cmd_apply, "update-servers": cmd_update_servers, "servers": cmd_servers,

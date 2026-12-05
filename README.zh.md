@@ -141,7 +141,8 @@ tailshark exit [TAG]       查看或切换出口国家（如 wg-jp、direct-isp�
 tailshark status           服务、Tailscale 和出口节点状态
 tailshark servers [CC]     列出 Surfshark 服务器
 tailshark update-servers   下载最新服务器列表
-tailshark passwd           生成新的面板密码
+tailshark passwd [--set]   生成新的随机面板密码（--set：自行输入；
+                           也可以直接在面板中修改）
 ```
 
 `/opt/tailshark/scripts/test-exit.sh` 会在临时网络命名空间中模拟出口节点客户端，端到端测试该链路（TCP、UDP、ICMP）。

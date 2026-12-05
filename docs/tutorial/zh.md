@@ -257,7 +257,7 @@ tailshark update-servers && tailshark apply
 | `tailshark apply` | 应用配置更改（重启服务） |
 | `tailshark servers [CC]` | 列出 Surfshark 服务器 |
 | `tailshark update-servers` | 下载最新服务器列表 |
-| `tailshark passwd` | 生成新的面板密码 |
+| `tailshark passwd [--set]` | 生成新的随机面板密码（`--set`：自行输入）。也可在面板的 *Ganti password dashboard* 卡片中修改。 |
 | `/opt/tailshark/scripts/test-exit.sh` | 模拟出口节点客户端（TCP、UDP、ICMP） |
 
 其他设置在 `/etc/tailshark/tailshark.conf`：允许的网络、面板端口、默认出口国家。

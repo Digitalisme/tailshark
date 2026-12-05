@@ -141,7 +141,8 @@ tailshark exit [TAG]       lihat / ganti negara exit node (mis. wg-jp, direct-is
 tailshark status           status service, Tailscale dan exit node
 tailshark servers [CC]     daftar server Surfshark
 tailshark update-servers   unduh daftar server terbaru
-tailshark passwd           buat password dashboard baru
+tailshark passwd [--set]   password dashboard acak baru (--set: ketik sendiri;
+                           bisa juga diganti langsung di dashboard)
 ```
 
 `/opt/tailshark/scripts/test-exit.sh` mensimulasikan klien exit node di network namespace sementara untuk menguji jalurnya dari ujung ke ujung (TCP, UDP, ICMP).

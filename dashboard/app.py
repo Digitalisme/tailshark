@@ -21,7 +21,9 @@ ALLOWED_NETS = [ipaddress.ip_network(n.strip()) for n in _s["allowed_cidrs"].spl
                [ipaddress.ip_network(n) for n in ("100.64.0.0/10", "fd7a:115c:a1e0::/48", "127.0.0.0/8")]
 
 SECRET = open(os.path.join(ETC, "clash-secret")).read().strip()
-USER, PASSWORD = open(os.path.join(ETC, "auth")).read().strip().split(":", 1)
+AUTH_FILE = os.path.join(ETC, "auth")
+USER, PASSWORD = open(AUTH_FILE).read().strip().split(":", 1)
+_auth_lock = threading.Lock()
 META = json.load(open(os.path.join(ETC, "meta.json")))
 INDEX = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html"), "rb").read()
 
@@ -70,6 +72,18 @@ def cached_ip(key, port, fresh=False, ttl=300):
     with _ipcache_lock:
         _ipcache[key] = (time.time(), res)
     return res
+
+
+def set_password(new):
+    """Write the new dashboard password to the auth file (mode 600) and use it right away."""
+    global PASSWORD
+    tmp = AUTH_FILE + ".tmp"
+    with _auth_lock:
+        with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            f.write("%s:%s\n" % (USER, new))
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, AUTH_FILE)
+        PASSWORD = new
 
 
 def tailscale_info():
@@ -165,6 +179,9 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._guard():
             return
+        # a JSON content type can't be sent by a plain cross-site form, which blocks CSRF
+        if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+            return self._send(415, {"error": "Content-Type harus application/json"})
         try:
             n = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(n) or b"{}")
@@ -184,6 +201,18 @@ class H(BaseHTTPRequestHandler):
                 with _ipcache_lock:
                     _ipcache.pop("exit", None)
                 return self._send(200, {"ok": True, "now": name})
+            if self.path == "/api/password":
+                cur, new = str(body.get("current") or ""), str(body.get("new") or "")
+                if not hmac.compare_digest(cur, PASSWORD):
+                    return self._send(400, {"error": "Password lama salah"})
+                if len(new) < 8:
+                    return self._send(400, {"error": "Password baru minimal 8 karakter"})
+                if any(c in new for c in ":\r\n") or not new.isprintable():
+                    return self._send(400, {"error": "Password baru tidak boleh berisi titik dua (:) atau baris baru"})
+                if new == cur:
+                    return self._send(400, {"error": "Password baru sama dengan yang lama"})
+                set_password(new)
+                return self._send(200, {"ok": True})
             return self._send(404, {"error": "not found"})
         except Exception as e:
             return self._send(500, {"error": str(e)})

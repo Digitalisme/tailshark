@@ -257,7 +257,7 @@ tailshark update-servers && tailshark apply
 | `tailshark apply` | 設定変更を反映（サービス再起動） |
 | `tailshark servers [CC]` | Surfshark サーバー一覧 |
 | `tailshark update-servers` | 最新のサーバー一覧をダウンロード |
-| `tailshark passwd` | ダッシュボードの新しいパスワードを作成 |
+| `tailshark passwd [--set]` | 新しいランダムパスワード（`--set`: 自分で入力）。ダッシュボードの *Ganti password dashboard* カードからも変更できます。 |
 | `/opt/tailshark/scripts/test-exit.sh` | 出口ノードのクライアントを模擬（TCP・UDP・ICMP） |
 
 その他の設定は `/etc/tailshark/tailshark.conf` にあります（許可するネットワーク、ダッシュボードのポート、出口ノードの既定の国）。
